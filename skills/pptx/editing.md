@@ -135,6 +135,66 @@ For each slide:
 
 ---
 
+## Creating a Reusable Template
+
+Use this workflow to strip an existing presentation down to a blank template — preserving layouts, branding, and formatting while replacing all specific content with named placeholders.
+
+### Workflow
+
+1. **Analyze the source presentation**:
+   ```bash
+   python scripts/thumbnail.py source.pptx
+   python -m markitdown source.pptx
+   ```
+   Identify the distinct layout types (title slide, bullet slide, figure + text, table, quote, acknowledgements, etc.).
+
+2. **Select representative slides**: Choose one slide per layout type. You don't need all slides — pick the minimum set that covers the layouts you want to reuse.
+
+3. **Unpack**: `python scripts/office/unpack.py source.pptx unpacked/`
+
+4. **Reduce to your selected slides** in `ppt/presentation.xml` → `<p:sldIdLst>`. Remove all `<p:sldId>` entries except the ones you're keeping.
+
+5. **Run clean.py to remove orphaned files**:
+   ```bash
+   python scripts/clean.py unpacked/
+   ```
+   This removes slides, media, and relationship files that are no longer referenced.
+
+6. **Replace content with placeholders**: Edit each `slide{N}.xml` and replace all specific text with clearly-named placeholders using `[BRACKET NOTATION]`, e.g.:
+   - `[SLIDE TITLE]`, `[BULLET POINT 1]`, `[YOUR NAME]`, `[EVENT NAME]`
+   - Keep logos, background shapes, dividers, and decorative elements untouched
+   - Use descriptive names so the purpose of each placeholder is obvious
+
+7. **Clear speaker notes**: Open each `ppt/notesSlides/notesSlide{N}.xml` and remove any real content from the `<p:txBody>` of the notes placeholder (`<p:ph type="body"/>`). Leave an empty paragraph:
+   ```xml
+   <a:p>
+     <a:endParaRPr lang="en-US" dirty="0"/>
+   </a:p>
+   ```
+
+8. **Remove macOS .DS_Store files** (if on macOS):
+   ```bash
+   find unpacked/ -name ".DS_Store" -delete
+   ```
+
+9. **Pack**: `python scripts/office/pack.py unpacked/ template.pptx`
+
+### QA for Template Creation
+
+Instead of checking for leftover placeholders, check that no real content remains:
+
+```bash
+# Check for real names, dates, or institution-specific text
+python -m markitdown template.pptx
+
+# Visually confirm layouts look correct
+python scripts/thumbnail.py template.pptx
+```
+
+Read through the markitdown output and confirm every piece of text is either a placeholder or intentional static content (e.g., "Acknowledgements" as a fixed heading, funding logos).
+
+---
+
 ## Common Pitfalls
 
 ### Template Adaptation
@@ -198,6 +258,18 @@ Handled automatically by unpack/pack. But the Edit tool converts smart quotes to
 | `”` | Right double quote | U+201D | `&#x201D;` |
 | `‘` | Left single quote | U+2018 | `&#x2018;` |
 | `’` | Right single quote | U+2019 | `&#x2019;` |
+
+### macOS .DS_Store Files
+
+On macOS, Finder silently creates `.DS_Store` files in any directory you open. These cause `pack.py` to fail with an "Unreferenced file" error. Before packing, remove them:
+
+```bash
+find unpacked/ -name ".DS_Store" -delete
+```
+
+### Multi-Run Text
+
+PowerPoint often splits a single visible phrase across multiple `<a:r>` runs — due to mid-edit formatting changes, spell-check flags, or autocorrect. If an Edit tool call fails to find a match, the text is likely split. Always read the slide's XML first to find the exact run boundaries before editing.
 
 ### Other
 
